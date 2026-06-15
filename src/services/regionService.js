@@ -1,66 +1,61 @@
 const regionRepository = require("../repositories/regionRepository");
+const countryRepository = require("../repositories/countryRepository");
+const { NotFoundError } = require("../utils/customError");
+const { getConnection } = require("../utils/db");
 
 class RegionService {
-  async getAllRegion() {
-    return await regionRepository.findAll();
+  async getAllRegionsWithCountries() {
+    const regions = await regionRepository.findAllWithCountries();
+
+    // Validasi: Jika data kosong atau tidak ada region sama sekali
+    if (!regions || regions.length === 0) {
+      throw new NotFoundError("No regions or countries found in the database.");
+    }
+
+    return regions;
   }
 
-  async getRegionById(id) {
-    const region = await regionRepository.findById(id);
-    if (!region) {
-      const error = new Error(`Region with ID ${id} not found.`);
-      error.statusCode = 404;
-      throw error;
+  async addCountriesToRegion(regionId, countries) {
+    // 1. Validasi Input Awal
+    if (!regionId) {
+      throw new BadRequestError("Region ID is required.");
     }
-    return region;
-  }
+    if (!countries || !Array.isArray(countries) || countries.length === 0) {
+      throw new BadRequestError("Countries must be a non-empty array.");
+    }
 
-  async createRegion(regionName) {
-    // VALIDASI: regionname ga boleh kosong dan max length 50 karakter
-    if (!regionName) {
-      const error = new Error("Nama region wajib diisi");
-      error.statusCode = 400;
-      throw error;
-    }
-    if (regionName.length > 50) {
-      const error = new Error(
-        "Region length name too long! Max 50 character.",
-      );
-      error.statusCode = 400;
-      throw error;
-    }
-    return await regionRepository.create(regionName);
-  }
+    let conn;
+    try {
+      // 2. Create connection
+      conn = await getConnection();
 
-  async updateRegion(id, data) {
-    // 1. Validasi Input Bisnis
-    if (!data.regionName || data.regionName.trim() === "") {
-      const error = new Error("Nama region tidak boleh kosong!");
-      error.statusCode = 400;
-      throw error;
-    }
-    // 2. Eksekusi ke Repository
-    const updatedRegion = await regionRepository.update(
-      id,
-      data.regionName,
-    );
-    // 3. Jika data tidak ditemukan di DB Oracle
-    if (!updatedRegion) {
-      const error = new Error(`Region dengan ID ${id} tidak ditemukan`);
-      error.statusCode = 401;
-      throw error;
-    }
-    return updatedRegion;
-  }
+      // 3. Call repository untuk melakukan proses looping insert
+      await countryRepository.insertBulk(conn, regionId, countries);
 
-  async deleteRegion(id) {
-    const isDeleted = await regionRepository.delete(id);
-    if (!isDeleted) {
-      const error = new Error(`Region dengan ID ${id} tidak ditemukan`);
-      error.statusCode = 401;
-      throw error;
+      // 4. Jika seluruh looping sukses tanpa error, COMMIT data ke Oracle DB
+      await conn.commit();
+
+      // return data respons API
+      return { regionId, totalInserted: countries.length, countries };
+    } catch (error) {
+      // 5. Jika ada error (misal ID duplikat), rollback semuanya!
+      if (conn) {
+        console.error("Transaction failed. Rolling back changes...");
+        await conn.rollback();
+      }
+
+      // Jika ada error constraint dari oracle, kita bungkus dengna BadRequestError
+      if (error.message.includes("ORA-00001")) {
+        throw new BadRequestError(
+          "One of the Country IDs already exists (Duplicate Primary Key).",
+        );
+      }
+
+      throw error; // lempar ke global handler
+    } finally {
+      // 6. Pastikan koneksi selalu di clsoe
+      if (conn) await conn.close();
     }
-    return true;
   }
 }
 

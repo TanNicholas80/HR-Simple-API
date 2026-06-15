@@ -17,8 +17,9 @@ const usersRouter = require('../routes/users');
 
 // 3. Call Controller
 const departmentController = require('./controllers/departmentController');
-const countryController = require('./controllers/countryController');
+// const countryController = require('./controllers/countryController');
 const regionController = require('./controllers/regionController');
+const employeeController = require('./controllers/employeeController');
 
 const app = express();
 
@@ -45,26 +46,16 @@ app.get('/health', (req, res) => {
     });
 });
 
-// Call Endpoint Department
+//4.------------- API ROUTES (ENDPOINT) ------------
 app.get(`${appConfig.api.prefix}/departments`, departmentController.findAll);
 app.get(`${appConfig.api.prefix}/departments/:id`, departmentController.findById);
-app.post(`${appConfig.api.prefix}/departments`, departmentController.create);
-app.put(`${appConfig.api.prefix}/departments/:id`, departmentController.update); 
-app.delete(`${appConfig.api.prefix}/departments/:id`, departmentController.remove);
 
-// Call Endpoint Country
-app.get(`${appConfig.api.prefix}/countries`, countryController.findAll);
-app.get(`${appConfig.api.prefix}/countries/:id`, countryController.findById);
-app.post(`${appConfig.api.prefix}/countries`, countryController.create);
-app.put(`${appConfig.api.prefix}/countries/:id`, countryController.update);
-app.delete(`${appConfig.api.prefix}/countries/:id`, countryController.remove);
+// regions
+app.get(`${appConfig.api.prefix}/regions/countries`,regionController.getRegionsWithCountries);
+app.post(`${appConfig.api.prefix}/regions/countries`,regionController.createCountries);
 
-// Call Endpoint Region
-app.get(`${appConfig.api.prefix}/regions`, regionController.findAll);
-app.get(`${appConfig.api.prefix}/regions/:id`, regionController.findById);
-app.post(`${appConfig.api.prefix}/regions`, regionController.create);
-app.put(`${appConfig.api.prefix}/regions/:id`, regionController.update);
-app.delete(`${appConfig.api.prefix}/regions/:id`, regionController.remove);
+// employees
+app.get(`${appConfig.api.prefix}/employees/departments`,employeeController.getEmployeesWithDepartment);
 
 app.use(globalErrorHandler);
 
