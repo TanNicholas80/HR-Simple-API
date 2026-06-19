@@ -1,5 +1,19 @@
 const { BadRequestError } = require("../utils/customError");
 
+function handleValidationError(result) {
+  if (
+    result.error &&
+    result.error.issues &&
+    result.error.issues.length > 0
+  ) {
+    const customErrorMessage = result.error.issues[0].message;
+    const fieldName = result.error.issues[0].path.join(".");
+    throw new BadRequestError(`${fieldName}: ${customErrorMessage}`);
+  }
+
+  throw new BadRequestError("Validation failed.");
+}
+
 /**
  * Middleware generator untuk memvalidasi request body menggunakan Zod
  * validateBody (using arrow function)
@@ -9,29 +23,38 @@ const validateBody = (schema) => {
     const result = schema.safeParse(req.body);
 
     if (!result.success) {
-      if (
-        result.error &&
-        result.error.issues &&
-        result.error.issues.length > 0
-      ) {
-        // Mengambil pesan custom (misal: "Department name is too long")
-        const customErrorMessage = result.error.issues[0].message;
-
-        // Ambil juga nama field-nya untuk tambahan info (opsional, misal: "departmentName")
-        const fieldName = result.error.issues[0].path.join(".");
-
-        // Hasilnya akan informatif: "departmentName: Department name is too long."
-        throw new BadRequestError(`${fieldName}: ${customErrorMessage}`);
-      }
-
-      // Jika bukan error diatas, baru gunakan fallback ini
-      throw new BadRequestError("Validation failed.");
+      handleValidationError(result);
     }
 
-    // Jika sukses, timpa req.body dengan data bersih hasil parsing Zod
     req.body = result.data;
     next();
   };
 };
 
-module.exports = { validateBody };
+const validateQuery = (schema) => {
+  return (req, res, next) => {
+    const result = schema.safeParse(req.query);
+
+    if (!result.success) {
+      handleValidationError(result);
+    }
+
+    req.query = result.data;
+    next();
+  };
+};
+
+const validateParams = (schema) => {
+  return (req, res, next) => {
+    const result = schema.safeParse(req.params);
+
+    if (!result.success) {
+      handleValidationError(result);
+    }
+
+    req.params = result.data;
+    next();
+  };
+};
+
+module.exports = { validateBody, validateQuery, validateParams };
